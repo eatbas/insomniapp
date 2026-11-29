@@ -128,15 +128,15 @@ startup.
 | **React** | 19.3.1 | UI framework |
 | **TypeScript** | 7.0.2 | Type-safe JavaScript |
 | **Tailwind CSS** | 4.3.5 | Utility-first styling |
-| **Vite** | 8.3.8 | Build tool and dev server |
-| **Lucide React** | 1.77.0 | Marketing site icons |
-| **@tauri-apps/api** | 2.12.5 | Frontend-to-backend communication |
+| **Vite** | 8.4.0 | Build tool and dev server |
+| **Lucide React** | 1.84.0 | Marketing site icons |
+| **@tauri-apps/api** | 2.13.0 | Frontend-to-backend communication |
 
 ### Backend
 | Technology | Version | Purpose |
 |---|---|---|
-| **Tauri** | 2.12.7 | Desktop application framework |
-| **Rust** | 1.100.0 (edition 2021) | Systems language for performance |
+| **Tauri** | 2.13.0 | Desktop application framework |
+| **Rust** | 1.100.1 (edition 2021) | Systems language for performance |
 | **enigo** | 0.6.1 | Cross-platform input simulation |
 | **tokio** | 1.54.1 | Async runtime for the engine loop |
 | **serde** | 1.0.229 | Serialisation between frontend and backend |
@@ -216,9 +216,9 @@ insomniapp/
 
 - [Node.js](https://nodejs.org/) 26.13.1 and npm 11.21.3, explicitly selected below; the
   repository pins Node in `.node-version` and npm in both frontend manifests
-- [Rust](https://www.rust-lang.org/tools/install) 1.100.0, selected by
+- [Rust](https://www.rust-lang.org/tools/install) 1.100.1, selected by
   `rust-toolchain.toml` with rustfmt, Clippy and llvm-tools-preview; the
-  application's minimum supported Rust version is 1.90 (edition 2021)
+  application's minimum supported Rust version is 1.92 (edition 2021)
 - [Tauri CLI prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform
 
 ### Installation
@@ -274,7 +274,7 @@ The same gates run on every pull request in `.github/workflows/ci.yml`.
 
 ### Frontend (Vitest + React Testing Library)
 
-Both React packages lock Vitest and its V8 coverage provider to 5.1.1 and use
+Both React packages lock Vitest and its V8 coverage provider to 5.1.2 and use
 jsdom 31.0.1, with thresholds of 100% for lines, statements, functions, and
 branches. Focused `test:run` commands run selected tests without enforcing the
 comprehensive coverage gate.

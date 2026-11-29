@@ -4,7 +4,7 @@ version = "0.7.7"
 description = "Keep your computer awake"
 authors = ["you"]
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [lib]
 name = "insomniapp_lib"
