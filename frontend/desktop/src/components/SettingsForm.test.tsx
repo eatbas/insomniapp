@@ -26,6 +26,11 @@ function nudgeSelect(): HTMLSelectElement {
   return screen.getByRole("combobox", { name: "Nudge method" }) as HTMLSelectElement;
 }
 
+function startupCheckbox(): HTMLInputElement {
+  // Found by its accessible name, which is longer than the visible "Startup".
+  return screen.getByRole("checkbox", { name: "Launch at startup" }) as HTMLInputElement;
+}
+
 describe("SettingsForm", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -193,6 +198,167 @@ describe("SettingsForm", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("update_settings", {
       settings: { idleThresholdSecs: 45 },
+    });
+  });
+
+  describe("launch at startup", () => {
+    it("is checked when the backend reports a registration", async () => {
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: true })} />);
+      await act(async () => {});
+
+      expect(startupCheckbox()).toBeChecked();
+      expect(startupCheckbox()).toBeEnabled();
+    });
+
+    it("is unchecked when the backend reports no registration", async () => {
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: false })} />);
+      await act(async () => {});
+
+      expect(startupCheckbox()).not.toBeChecked();
+    });
+
+    it("is not rendered where the backend reports it unsupported", async () => {
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: null })} />);
+      await act(async () => {});
+
+      expect(
+        screen.queryByRole("checkbox", { name: "Launch at startup" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Startup")).not.toBeInTheDocument();
+    });
+
+    it("sends the change immediately, without the debounce", async () => {
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: true })} />);
+      await act(async () => {});
+
+      await act(async () => {
+        fireEvent.click(startupCheckbox());
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith("update_settings", {
+        settings: { launchAtStartup: false },
+      });
+    });
+
+    it("does not cancel a pending debounced interval edit", async () => {
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: true })} />);
+      await act(async () => {});
+
+      fireEvent.change(idleInput(), { target: { value: "45" } });
+      await act(async () => {
+        fireEvent.click(startupCheckbox());
+      });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+
+      const updateCalls = invokeMock.mock.calls.filter(([cmd]) => cmd === "update_settings");
+      expect(updateCalls).toEqual([
+        ["update_settings", { settings: { launchAtStartup: false } }],
+        ["update_settings", { settings: { idleThresholdSecs: 45 } }],
+      ]);
+    });
+
+    it("keeps the clicked value and stays disabled while the update is pending", async () => {
+      let resolveUpdate: (value: unknown) => void = () => undefined;
+      invokeMock.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      );
+      const { rerender } = renderWithTheme(
+        <SettingsForm status={makeStatus({ launchAtStartup: true })} />,
+      );
+      await act(async () => {});
+      const checkbox = startupCheckbox();
+
+      fireEvent.click(checkbox);
+
+      expect(checkbox).not.toBeChecked();
+      expect(checkbox).toBeDisabled();
+      expect(screen.getByText("Startup")).toHaveClass("peer-disabled:opacity-60");
+
+      // An engine tick still carrying the old registration arrives while the
+      // request is in flight. The same element must keep the click.
+      rerender(<SettingsForm status={makeStatus({ launchAtStartup: true })} />);
+
+      expect(startupCheckbox()).toBe(checkbox);
+      expect(checkbox).not.toBeChecked();
+      expect(checkbox).toBeDisabled();
+
+      // The backend broadcasts the applied state before the command response.
+      rerender(<SettingsForm status={makeStatus({ launchAtStartup: false })} />);
+      await act(async () => {
+        resolveUpdate(undefined);
+      });
+
+      expect(startupCheckbox()).toBe(checkbox);
+      expect(checkbox).toBeEnabled();
+      expect(checkbox).not.toBeChecked();
+    });
+
+    it("shows the backend state rather than the click once the update settles", async () => {
+      // Simulates a failed OS change: the user unchecks the box, but the
+      // registration is still in place, so the backend keeps reporting `true`.
+      let resolveUpdate: (value: unknown) => void = () => undefined;
+      invokeMock.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveUpdate = resolve;
+          }),
+      );
+      const { rerender } = renderWithTheme(
+        <SettingsForm status={makeStatus({ launchAtStartup: true })} />,
+      );
+      await act(async () => {});
+      const checkbox = startupCheckbox();
+
+      fireEvent.click(checkbox);
+      rerender(<SettingsForm status={makeStatus({ launchAtStartup: true })} />);
+
+      // Still pending: the click is shown, not the contradicting report.
+      expect(startupCheckbox()).toBe(checkbox);
+      expect(checkbox).not.toBeChecked();
+      expect(checkbox).toBeDisabled();
+
+      await act(async () => {
+        resolveUpdate(undefined);
+      });
+
+      expect(startupCheckbox()).toBe(checkbox);
+      expect(checkbox).toBeChecked();
+      expect(checkbox).toBeEnabled();
+    });
+
+    // Vitest fails the run on an unhandled rejection, so reaching the end of
+    // this test is itself the assertion that the rejection is handled.
+    it("handles a rejected update and re-enables the checkbox", async () => {
+      invokeMock.mockRejectedValue(new Error("command failed"));
+      renderWithTheme(<SettingsForm status={makeStatus({ launchAtStartup: false })} />);
+      await act(async () => {});
+
+      await act(async () => {
+        fireEvent.click(startupCheckbox());
+      });
+
+      expect(invokeMock).toHaveBeenCalledWith("update_settings", {
+        settings: { launchAtStartup: true },
+      });
+      expect(startupCheckbox()).toBeEnabled();
+      expect(startupCheckbox()).not.toBeChecked();
+    });
+
+    it("uses the dark colour scheme only in dark mode", async () => {
+      const { unmount } = renderWithTheme(<SettingsForm status={makeStatus()} />);
+      await act(async () => {});
+      expect(startupCheckbox()).toHaveClass("scheme-dark");
+      unmount();
+      localStorage.clear();
+
+      renderWithTheme(<SettingsForm status={makeStatus()} />, "light");
+      await act(async () => {});
+      expect(startupCheckbox()).not.toHaveClass("scheme-dark");
     });
   });
 });

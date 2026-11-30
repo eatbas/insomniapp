@@ -15,6 +15,9 @@ export default function SettingsForm({ status }: Props) {
   const { isDark } = useTheme();
   const debounceRef = useRef<number | null>(null);
   const [version, setVersion] = useState("");
+  // The clicked launch-at-startup value while its update is in flight, or
+  // `null` when the checkbox should show the backend's state.
+  const [pendingLaunchAtStartup, setPendingLaunchAtStartup] = useState<boolean | null>(null);
 
   useEffect(() => {
     // The version label is cosmetic, so a failure to resolve it leaves the
@@ -52,6 +55,22 @@ export default function SettingsForm({ status }: Props) {
     sendSettings({ [field]: num });
   };
 
+  // The checkbox bypasses the shared debounce: a click is a discrete action,
+  // and routing it through the single debounce slot would cancel a pending
+  // interval edit. Unlike the inputs it is controlled, because it must show the
+  // registration the OS actually reports, which can differ from the click when
+  // registering fails. The backend broadcasts that state as soon as the change
+  // is applied, so the `status` prop already carries it when the pending value
+  // is cleared.
+  const handleLaunchAtStartupChange = (checked: boolean) => {
+    setPendingLaunchAtStartup(checked);
+    const settings: SettingsPayload = { launchAtStartup: checked };
+
+    invoke("update_settings", { settings })
+      .catch(() => undefined)
+      .finally(() => setPendingLaunchAtStartup(null));
+  };
+
   const controlClass = isDark
     ? "bg-gray-800 border border-gray-700 text-white focus:border-blue-500"
     : "bg-white border border-gray-300 text-gray-900 focus:border-blue-500";
@@ -60,6 +79,7 @@ export default function SettingsForm({ status }: Props) {
 
   const inputClass = `w-10 rounded px-1 py-0.5 text-[10px] focus:outline-none ${controlClass}`;
   const selectClass = `w-14 rounded px-1 py-0.5 text-[10px] focus:outline-none ${controlClass}`;
+  const checkboxClass = `peer m-0 h-2.5 w-2.5 accent-blue-500 disabled:opacity-50 ${isDark ? "scheme-dark" : ""}`;
 
   return (
     <div className={`flex items-center gap-2 border-t pt-0.5 ${isDark ? "border-gray-800" : "border-gray-200"}`}>
@@ -108,6 +128,23 @@ export default function SettingsForm({ status }: Props) {
           <option value="f15">F15</option>
         </select>
       </div>
+      {/* Not rendered where launch at startup is unsupported (`null`). */}
+      {status.launchAtStartup !== null && (
+        <label
+          className="flex cursor-default items-center gap-1 whitespace-nowrap text-[10px] text-gray-500"
+          title="Launch insomniAPP automatically when you sign in"
+        >
+          <input
+            type="checkbox"
+            aria-label="Launch at startup"
+            checked={pendingLaunchAtStartup ?? status.launchAtStartup}
+            disabled={pendingLaunchAtStartup !== null}
+            onChange={(e) => handleLaunchAtStartupChange(e.target.checked)}
+            className={checkboxClass}
+          />
+          <span className="peer-disabled:opacity-60">Startup</span>
+        </label>
+      )}
       <div className="flex-1" />
       {version && (
         <span className={`text-[8px] ${subtleTextClass}`}>

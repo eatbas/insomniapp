@@ -84,6 +84,13 @@ pub struct AppStatus {
     pub idle_threshold_secs: u64,
     pub simulation_interval_secs: u64,
     pub nudge_method: NudgeMethod,
+    /// Whether the app is registered to launch when the user signs in.
+    ///
+    /// `None` means launch at startup is unsupported on this target, and the
+    /// frontend hides the setting. `Some` is the last-known OS registration
+    /// state, or the stored preference in debug builds, which never touch the
+    /// registration.
+    pub launch_at_startup: Option<bool>,
 }
 
 impl Default for AppStatus {
@@ -98,6 +105,7 @@ impl Default for AppStatus {
             idle_threshold_secs: 30,
             simulation_interval_secs: 15,
             nudge_method: NudgeMethod::MouseNudge,
+            launch_at_startup: None,
         }
     }
 }
@@ -115,6 +123,10 @@ impl AppStatus {
     /// others. The nudge method has no invalid value to reject: the wire format
     /// admits only the two [`NudgeMethod`] variants, so an unknown string fails
     /// deserialisation before it reaches here.
+    ///
+    /// Launch at startup is deliberately not applied here: the state it reports
+    /// comes from the operating system after a registration attempt, not from
+    /// the request, so `crate::autostart` assigns it directly.
     pub fn apply_settings(
         &mut self,
         idle_threshold_secs: Option<u64>,
@@ -146,6 +158,21 @@ impl Default for AppState {
             status: Mutex::new(AppStatus::default()),
             disguise_name: Mutex::new(None),
         }
+    }
+}
+
+impl AppState {
+    /// Records the launch-at-startup state the OS `reported` and returns a
+    /// snapshot of the whole status taken under the same lock.
+    ///
+    /// The registration runs outside the lock, and the engine may update the
+    /// idle, lock or simulation fields meanwhile. Snapshotting here, rather than
+    /// reusing a clone taken before the registration, publishes those newer
+    /// fields instead of reverting them.
+    pub fn record_launch_at_startup(&self, reported: bool) -> AppStatus {
+        let mut status = self.status.lock().unwrap();
+        status.launch_at_startup = Some(reported);
+        status.clone()
     }
 }
 
@@ -282,6 +309,33 @@ mod tests {
         assert_eq!(json["idleThresholdSecs"], 30);
         assert_eq!(json["simulationIntervalSecs"], 15);
         assert_eq!(json["nudgeMethod"], "mouseNudge");
+        // Indexing yields `Null` for an absent key too, so `get` proves the key
+        // is present: the frontend hides the control only for an explicit null.
+        assert_eq!(json.get("launchAtStartup"), Some(&serde_json::Value::Null));
+    }
+
+    #[test]
+    fn launch_at_startup_defaults_to_unsupported() {
+        let status = AppStatus::default();
+
+        assert_eq!(status.launch_at_startup, None);
+        let json = serde_json::to_value(&status).expect("AppStatus must serialise");
+        assert_eq!(json.get("launchAtStartup"), Some(&serde_json::Value::Null));
+    }
+
+    #[test]
+    fn a_known_launch_at_startup_state_serialises_as_a_boolean() {
+        let status = AppStatus {
+            launch_at_startup: Some(true),
+            ..AppStatus::default()
+        };
+
+        let json = serde_json::to_value(&status).expect("AppStatus must serialise");
+
+        assert_eq!(
+            json.get("launchAtStartup"),
+            Some(&serde_json::Value::Bool(true))
+        );
     }
 
     #[test]
@@ -354,6 +408,35 @@ mod tests {
 
         assert!(state.status.lock().unwrap().enabled);
         assert!(state.disguise_name.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn recording_launch_at_startup_publishes_engine_updates_made_meanwhile() {
+        let state = AppState::default();
+        // `update_settings` applies the request, then releases the lock for the
+        // file and OS calls. The engine ticks during those calls.
+        let before_registration = state.status.lock().unwrap().clone();
+        {
+            let mut status = state.status.lock().unwrap();
+            status.is_idle = true;
+            status.idle_seconds = 42;
+            status.is_session_locked = true;
+            status.is_simulating = true;
+        }
+
+        let snapshot = state.record_launch_at_startup(false);
+
+        assert!(!before_registration.is_idle);
+        assert!(snapshot.is_idle);
+        assert_eq!(snapshot.idle_seconds, 42);
+        assert!(snapshot.is_session_locked);
+        assert!(snapshot.is_simulating);
+        assert_eq!(snapshot.launch_at_startup, Some(false));
+        assert_eq!(
+            state.status.lock().unwrap().launch_at_startup,
+            Some(false),
+            "the reported state must be stored, not only returned"
+        );
     }
 
     #[test]

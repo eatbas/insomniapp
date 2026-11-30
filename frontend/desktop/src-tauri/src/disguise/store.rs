@@ -22,7 +22,7 @@ pub fn save_name(dir: &Path, name: Option<&str>) -> Result<(), String> {
     write_state_file(
         dir,
         DISGUISE_STATE_FILE,
-        &serialize_persisted_name(name),
+        serialize_persisted_name(name),
         "disguise state",
     )
 }

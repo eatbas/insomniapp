@@ -4,53 +4,50 @@
 //! defaults are harmless, but the `F15` fallback exists for sessions that
 //! discard the pointer nudge, and silently reverting those users to the default
 //! on every launch would leave them unprotected with no visible error.
+//!
+//! The method is the `nudgeMethod` key of the settings document owned by
+//! [`crate::settings_file`], which it shares with the launch-at-startup
+//! preference. Saving it preserves that other key.
 
 use std::path::Path;
 
 use serde_json::json;
 
-use crate::persist::{read_state_file, write_state_file};
+use crate::settings_file::{load_setting, save_setting};
 use crate::state::NudgeMethod;
 
-/// File name, inside the app's local data directory, holding the settings.
-const SETTINGS_FILE: &str = "keepawake_settings.json";
-
-/// Reads the persisted `{"nudgeMethod": ...}` document.
-///
-/// A malformed document, a missing key, and an unrecognised method all yield
-/// `None`, so a corrupt state file degrades to the default nudge rather than
-/// failing startup.
-pub fn parse_nudge_method(content: &str) -> Option<NudgeMethod> {
-    let document = serde_json::from_str::<serde_json::Value>(content).ok()?;
-
-    serde_json::from_value(document.get("nudgeMethod")?.clone()).ok()
-}
-
-/// Renders the persisted document. Serialising a `Value` cannot fail.
-pub fn serialize_nudge_method(method: NudgeMethod) -> String {
-    json!({ "nudgeMethod": method }).to_string()
-}
+/// Key, inside the shared settings document, holding the nudge method.
+const NUDGE_METHOD_KEY: &str = "nudgeMethod";
 
 /// Loads the persisted nudge method from `dir`.
+///
+/// A missing or malformed document, a missing key, and an unrecognised method
+/// all yield `None`, so a corrupt state file degrades to the default nudge
+/// rather than failing startup.
 pub fn load_nudge_method(dir: &Path) -> Option<NudgeMethod> {
-    parse_nudge_method(&read_state_file(dir, SETTINGS_FILE)?)
+    load_setting(dir, NUDGE_METHOD_KEY)
 }
 
-/// Writes the nudge method to `dir`, creating the directory if needed.
+/// Writes the nudge method to `dir`, preserving every other setting and
+/// creating the directory if needed.
 pub fn save_nudge_method(dir: &Path, method: NudgeMethod) -> Result<(), String> {
-    write_state_file(
-        dir,
-        SETTINGS_FILE,
-        &serialize_nudge_method(method),
-        "keep-awake settings",
-    )
+    save_setting(dir, NUDGE_METHOD_KEY, json!(method), "keep-awake settings")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings_file::SETTINGS_FILE;
     use std::fs;
     use tempfile::tempdir;
+
+    /// Loads the nudge method from a settings document holding `content`.
+    fn load_from(content: &str) -> Option<NudgeMethod> {
+        let dir = tempdir().expect("temp dir");
+        fs::write(dir.path().join(SETTINGS_FILE), content).expect("seed settings file");
+
+        load_nudge_method(dir.path())
+    }
 
     #[test]
     fn a_saved_method_loads_back() {
@@ -72,9 +69,35 @@ mod tests {
 
     #[test]
     fn the_persisted_document_uses_the_camel_case_wire_format() {
+        let dir = tempdir().expect("temp dir");
+
+        save_nudge_method(dir.path(), NudgeMethod::F15).expect("save must succeed");
+
+        let raw = fs::read_to_string(dir.path().join(SETTINGS_FILE)).expect("read settings");
+        assert_eq!(raw, r#"{"nudgeMethod":"f15"}"#);
+    }
+
+    #[test]
+    fn saving_the_nudge_method_preserves_launch_at_startup() {
+        let dir = tempdir().expect("temp dir");
+        fs::write(
+            dir.path().join(SETTINGS_FILE),
+            r#"{"launchAtStartup":false}"#,
+        )
+        .expect("seed settings file");
+
+        save_nudge_method(dir.path(), NudgeMethod::F15).expect("save must succeed");
+
+        let raw = fs::read_to_string(dir.path().join(SETTINGS_FILE)).expect("read settings");
+        assert!(raw.contains(r#""launchAtStartup":false"#), "{raw}");
+        assert_eq!(load_nudge_method(dir.path()), Some(NudgeMethod::F15));
+    }
+
+    #[test]
+    fn a_valid_nudge_method_loads_beside_a_malformed_launch_at_startup() {
         assert_eq!(
-            serialize_nudge_method(NudgeMethod::F15),
-            r#"{"nudgeMethod":"f15"}"#
+            load_from(r#"{"nudgeMethod":"f15","launchAtStartup":"yes"}"#),
+            Some(NudgeMethod::F15)
         );
     }
 
@@ -97,30 +120,34 @@ mod tests {
 
     #[test]
     fn a_malformed_document_yields_none() {
-        assert_eq!(parse_nudge_method("{ not json"), None);
+        assert_eq!(load_from("{ not json"), None);
     }
 
     #[test]
     fn a_document_without_the_key_yields_none() {
-        assert_eq!(parse_nudge_method(r#"{"other":1}"#), None);
+        assert_eq!(load_from(r#"{"other":1}"#), None);
     }
 
     #[test]
     fn an_unrecognised_method_yields_none() {
         // A settings file written by a future version must not crash this one.
-        assert_eq!(parse_nudge_method(r#"{"nudgeMethod":"f13"}"#), None);
+        assert_eq!(load_from(r#"{"nudgeMethod":"f13"}"#), None);
     }
 
     #[test]
-    fn saving_reports_the_path_when_the_target_is_not_writable() {
+    fn saving_over_an_unreadable_document_reports_the_path() {
         let dir = tempdir().expect("temp dir");
-        // A directory occupying the settings file's path makes `fs::write` fail.
+        // A directory occupying the settings file's path exists but cannot be
+        // read, so the save must refuse to replace it.
         fs::create_dir(dir.path().join(SETTINGS_FILE)).expect("create blocking directory");
 
-        let error = save_nudge_method(dir.path(), NudgeMethod::F15).expect_err("write must fail");
+        let error = save_nudge_method(dir.path(), NudgeMethod::F15).expect_err("save must fail");
 
-        assert!(error.contains("failed to write keep-awake settings to"));
-        assert!(error.contains(SETTINGS_FILE));
+        assert!(
+            error.contains("failed to read keep-awake settings from"),
+            "{error}"
+        );
+        assert!(error.contains(SETTINGS_FILE), "{error}");
     }
 
     #[test]

@@ -21,9 +21,16 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Settings and state files are replaced atomically through a temporary file in
+# the same directory, so a failed write never leaves a truncated document.
+tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "sync"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# Launch at startup writes the per-user `Run` value only, never `HKLM`.
+windows-registry = "0.6"
+# The error type `windows-registry` returns, to tell an absent value apart.
+windows-result = "0.4"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
@@ -42,6 +49,9 @@ core-foundation = "0.10"
 # Only `platform/macos.rs` simulates input; Windows uses `SendInput` directly and
 # the fallback target nudges not at all, so neither needs to build enigo.
 enigo = "0.6"
+# Launch at startup writes a Launch Agent; the writer encodes paths as XML.
+plist = "1"
 
 [dev-dependencies]
-tempfile = "3"
+# The Launch Agent renderer is covered on every host, not only on macOS.
+plist = "1"

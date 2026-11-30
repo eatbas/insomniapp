@@ -16,12 +16,19 @@ export interface AppStatus {
   idleThresholdSecs: number;
   simulationIntervalSecs: number;
   nudgeMethod: NudgeMethod;
+  /**
+   * Whether the app is registered to launch when the user signs in, as the
+   * operating system reports it. `null` means launch at startup is unsupported
+   * on this platform, and the setting is hidden.
+   */
+  launchAtStartup: boolean | null;
 }
 
 export interface SettingsPayload {
   idleThresholdSecs?: number;
   simulationIntervalSecs?: number;
   nudgeMethod?: NudgeMethod;
+  launchAtStartup?: boolean;
 }
 
 export interface DisguiseState {

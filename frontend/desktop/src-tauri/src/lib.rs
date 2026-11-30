@@ -4,12 +4,14 @@
 //! webview and event loop, so this file is excluded from coverage: see the
 //! coverage policy in `README.md`.
 
+mod autostart;
 mod commands;
 mod disguise;
 mod keepawake;
 mod paths;
 mod persist;
 mod platform;
+mod settings_file;
 mod state;
 mod tray;
 
@@ -53,6 +55,9 @@ pub fn run() {
             // Must precede `start_engine`, so the first tick already nudges with
             // the method the user last chose.
             keepawake::restore_settings(&handle);
+            // Must precede `start_engine`, so the first broadcast already
+            // carries the reconciled launch-at-startup state.
+            autostart::restore(&handle);
             keepawake::start_engine(handle);
             Ok(())
         })

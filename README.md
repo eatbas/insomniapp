@@ -27,6 +27,13 @@ insomniAPP prevents your computer from locking the screen, going to sleep, or sh
 - Closing the window hides it to the tray instead of quitting the app
 - On Windows, checks once a minute that the shell still holds the tray icon and asks for it again when it does not, for example after Explorer restarts
 
+### Launch at Startup
+- On Windows and macOS, registers itself to start when you sign in, so keep-awake is active without remembering to open it
+- On by default: the first launch registers it, and the **Startup** checkbox in the settings strip turns it off or back on
+- Starts hidden in the tray, with no window, exactly as a normal launch does
+- The checkbox shows the registration the operating system actually reports, so a failed change is visible rather than silently assumed
+- Not offered on other platforms, where the checkbox is hidden
+
 ### Compact Status Window
 - Compact UI (340x78 pixels) — a single strip that stays out of your way
 - Positions itself at the bottom-left corner of your screen
@@ -52,8 +59,10 @@ Four distinct states with color-coded indicators:
 | **Idle Threshold** | 10–600 seconds | 30s | How long you must be inactive before simulation starts |
 | **Simulation Interval** | 5–300 seconds | 15s | How often the nudge fires while simulating |
 | **Nudge Method** | Mouse / F15 | Mouse | Which event resets the idle counter (see [Why a zero-delta pointer nudge?](#why-a-zero-delta-pointer-nudge)) |
+| **Launch at startup** | On / Off | On | Whether the app starts when you sign in (Windows and macOS only) |
 
 Settings are applied in real-time with a 500ms debounce — no restart needed.
+Launch at startup is the exception: a click applies at once.
 
 **Nudge Method persists across restarts**; the two intervals do not, and return
 to their defaults each launch. The asymmetry is deliberate: a reverted interval
@@ -62,6 +71,46 @@ on the `F15` fallback unprotected after every launch, with no visible error. It
 is stored in `keepawake_settings.json` in the app's local data directory, and a
 missing or corrupt file falls back to the default nudge rather than failing
 startup.
+
+**Launch at startup persists too**, as `launchAtStartup` in the same
+`keepawake_settings.json`; saving either setting preserves the other. Each save
+replaces the file atomically, and a settings file that exists but cannot be
+read is never overwritten, so a failed save cannot erase the other setting.
+Once stored, the preference is authoritative: every launch re-applies it to the
+operating system, which also refreshes the registered path after an update. A
+missing or unreadable value counts as never chosen, so it re-enables the
+default and stores it. Development (debug) builds never touch the OS
+registration: the checkbox still toggles and persists the preference, but no
+login entry is created or removed. Registration failures are logged to stderr,
+which on Windows is visible only when the app is started from a terminal.
+
+The login entry is always per-user, also when the app runs elevated:
+- **Windows:** the `insomniAPP` value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted
+  executable path, so an installation path with spaces launches correctly.
+- **macOS:** the Launch Agent `~/Library/LaunchAgents/insomniAPP.plist`, written
+  by a property-list serialiser, so any valid path, including one containing
+  `&`, is encoded correctly.
+
+When the checkbox refreshes: the app reads the registration back from the
+operating system only straight after its own registration attempts, which
+happen at launch and when you click the checkbox. It does not poll for outside
+changes, so the checkbox keeps showing the last value it read:
+- On Windows, if you disable the entry in Task Manager while the app runs, the
+  checkbox stays checked. At the next launch with the preference on, the app
+  enables the entry again, including its Task Manager approval, and the
+  checkbox stays checked. Use the checkbox to turn launch at startup off for
+  good. If the entry cannot be re-enabled, the checkbox then shows it as off.
+- On macOS, deleting the Launch Agent by hand is likewise not shown until the
+  next launch, which recreates it. Turning the app off under **Login Items →
+  Allow in the Background** is never detected, as the file stays in place.
+
+Known limitations:
+- Uninstalling through the Windows installer removes the login entry. An
+  update, which runs the previous uninstaller in update mode, leaves it in
+  place. Deleting the macOS app bundle instead leaves a stale
+  `~/Library/LaunchAgents/insomniAPP.plist`. It fails harmlessly at sign-in once
+  the app is gone, but must be removed by hand.
 
 ### Theme Support
 - Dark and Light mode toggle
@@ -141,7 +190,10 @@ startup.
 | **tokio** | 1.54.1 | Async runtime for the engine loop |
 | **serde** | 1.0.229 | Serialisation between frontend and backend |
 | **windows** | 0.62.2 | Windows API bindings |
+| **windows-registry** | 0.6.1 | Per-user launch-at-startup entry (Windows) |
 | **core-foundation** | 0.10.1 | macOS native APIs |
+| **plist** | 1.10.5 | Launch Agent property list (macOS) |
+| **tempfile** | 3.27.0 | Atomic replacement of settings and state files |
 
 ---
 
@@ -175,8 +227,18 @@ insomniapp/
 │           │   ├── lib.rs                # Tauri builder wiring                [adapter]
 │           │   ├── commands.rs           # Tauri IPC command wrappers          [adapter]
 │           │   ├── paths.rs              # App data directory lookup           [adapter]
-│           │   ├── persist.rs            # State-file read/write and error text
+│           │   ├── persist.rs            # Atomic state-file read/write and error text
+│           │   ├── settings_file.rs      # Shared settings document, one key per setting
 │           │   ├── state.rs              # AppStatus, AppState, settings rules
+│           │   ├── autostart/
+│           │   │   ├── policy.rs         # Pure launch-at-startup decisions
+│           │   │   ├── store.rs          # Launch-at-startup persistence
+│           │   │   ├── registration.rs   # Drives a login entry through a change
+│           │   │   ├── run_key.rs        # Windows Run value layout and command line
+│           │   │   ├── launch_agent.rs   # macOS Launch Agent property list
+│           │   │   ├── windows.rs        # Per-user Run registry calls         [adapter]
+│           │   │   ├── macos.rs          # Launch Agent file calls             [adapter]
+│           │   │   └── mod.rs            # Preference and registration wiring  [adapter]
 │           │   ├── keepawake/
 │           │   │   ├── engine.rs         # Pure tick decision procedure
 │           │   │   ├── store.rs          # Nudge-method persistence
@@ -200,6 +262,7 @@ insomniapp/
 │           │       └── macos.rs          # CGEventSource idle detection        [adapter]
 │           ├── Cargo.toml                # Rust dependencies
 │           ├── tauri.conf.json           # Tauri app configuration
+│           ├── windows/hooks.nsh         # NSIS uninstall hook (login entry cleanup)
 │           └── icons/                    # App icons (PNG, ICO, ICNS)
 │
 ├── .github/workflows/
@@ -357,9 +420,12 @@ Currently excluded, all pinned in `src-tauri/.cargo/config.toml`:
 | File | Why it cannot reach 100% | Logic extracted to | Smoke-tested |
 |---|---|---|---|
 | `main.rs`, `lib.rs` | Process entry point and Tauri builder wiring | — | no |
-| `commands.rs` | `#[tauri::command]` wrappers that only unlock state and delegate | `state.rs`, `disguise/`, `keepawake/store.rs` | payload contract |
+| `commands.rs` | `#[tauri::command]` wrappers that only unlock state and delegate | `state.rs`, `disguise/`, `keepawake/store.rs`, `autostart/` | payload contract |
 | `paths.rs` | `AppHandle` lookup of the app's local data directory | — | no |
 | `keepawake/mod.rs` | Unbounded async loop, clock, and `AppHandle` access for the settings store | `keepawake/engine.rs`, `keepawake/store.rs` | no |
+| `autostart/mod.rs` | `AppHandle` access for the data directory, home directory and status | `autostart/policy.rs`, `autostart/store.rs`, `autostart/registration.rs` | no |
+| `autostart/windows.rs` | Registry calls that change the host's login items | `autostart/run_key.rs`, `autostart/registration.rs` | no |
+| `autostart/macos.rs` | Launch Agent file calls that change the host's login items | `autostart/launch_agent.rs`, `autostart/registration.rs` | no |
 | `tray/mod.rs` | Tray icon, menu, and window APIs | `tray/layout.rs` | no |
 | `tray/watcher.rs` | Unbounded async loop, clock, and main-thread tray calls that need a live tray icon | `tray/registration.rs` | message registration |
 | `disguise/mod.rs` | `AppHandle` access to the data directory, window, and tray | `disguise/name.rs`, `disguise/store.rs` | no |
@@ -388,7 +454,7 @@ The frontend communicates with the Rust backend through three Tauri commands:
 |---|---|---|---|
 | `get_status` | — | `AppStatus` | Returns the current application state |
 | `toggle_enabled` | — | `AppStatus` | Toggles the enabled flag and returns updated state |
-| `update_settings` | `idle_threshold_secs?: number`, `simulation_interval_secs?: number` | `AppStatus` | Updates one or both settings and returns updated state |
+| `update_settings` | `settings: { idleThresholdSecs?: number, simulationIntervalSecs?: number, nudgeMethod?: NudgeMethod, launchAtStartup?: boolean }` | `AppStatus` | Updates any of the given settings and returns updated state. `launchAtStartup` is ignored where unsupported |
 
 ### AppStatus Object
 
@@ -402,6 +468,8 @@ interface AppStatus {
   isSimulating: boolean;         // Whether the app is actively simulating input
   idleThresholdSecs: number;     // Configured idle threshold
   simulationIntervalSecs: number; // Configured simulation interval
+  nudgeMethod: "mouseNudge" | "f15"; // How the idle counter is reset
+  launchAtStartup: boolean | null; // Login registration the OS reports; null where unsupported
 }
 ```
 
@@ -409,7 +477,7 @@ interface AppStatus {
 
 | Event | Payload | Direction | Description |
 |---|---|---|---|
-| `status-update` | `AppStatus` | Backend → Frontend | Emitted every 3 seconds with the latest state |
+| `status-update` | `AppStatus` | Backend → Frontend | Emitted every 3 seconds with the latest state, and straight after a launch-at-startup change |
 
 ---
 

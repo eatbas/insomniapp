@@ -1,8 +1,10 @@
 //! Tauri IPC surface.
 //!
 //! Every command here is a thin wrapper that unlocks shared state or forwards
-//! to [`crate::disguise`]; the behaviour they expose is covered by the tests on
-//! [`crate::state::AppStatus`] and the disguise helpers. The tests below pin the
+//! to [`crate::disguise`] or [`crate::autostart`]; the behaviour they expose is
+//! covered by the tests on [`crate::state::AppStatus`],
+//! [`crate::state::AppState::record_launch_at_startup`] and the disguise
+//! helpers. The tests below pin the
 //! one thing the wrappers own outright: the wire format of [`SettingsPayload`].
 //!
 //! Driving the commands through `tauri::test`'s `MockRuntime` was tried and
@@ -16,11 +18,12 @@
 //! This file therefore remains a documented coverage exclusion: see the coverage
 //! policy in `README.md`.
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
+use crate::autostart;
 use crate::disguise::{self, DisguiseStatePayload};
 use crate::keepawake;
-use crate::state::{AppState, AppStatus, NudgeMethod};
+use crate::state::{AppState, AppStatus, NudgeMethod, STATUS_UPDATE_EVENT};
 
 #[tauri::command]
 pub fn get_status(state: State<'_, AppState>) -> AppStatus {
@@ -40,6 +43,7 @@ pub struct SettingsPayload {
     pub idle_threshold_secs: Option<u64>,
     pub simulation_interval_secs: Option<u64>,
     pub nudge_method: Option<NudgeMethod>,
+    pub launch_at_startup: Option<bool>,
 }
 
 #[tauri::command]
@@ -67,7 +71,29 @@ pub fn update_settings(
         let _ = keepawake::persist_nudge_method(&app, updated.nudge_method);
     }
 
-    updated
+    // The preference is persisted and the OS registration changed outside the
+    // lock, for the same reason. Unsupported targets ignore the request.
+    let Some(reported) = settings
+        .launch_at_startup
+        .and_then(|requested| autostart::set_preference(&app, requested))
+    else {
+        return updated;
+    };
+
+    // `updated` predates the registration, so the engine may have changed the
+    // idle, lock or simulation fields since. A fresh snapshot, taken under the
+    // lock that records the result, is both broadcast and returned, so neither
+    // reverts a newer engine update on screen.
+    let fresh = state.record_launch_at_startup(reported);
+
+    // Broadcast at once, so the checkbox shows the real registration as soon as
+    // its pending click settles, instead of waiting for the next engine tick up
+    // to three seconds later. The lock is already released.
+    if let Err(error) = app.emit(STATUS_UPDATE_EVENT, &fresh) {
+        eprintln!("insomniAPP: failed to emit status update: {error}");
+    }
+
+    fresh
 }
 
 #[tauri::command]
@@ -169,9 +195,45 @@ mod tests {
     }
 
     #[test]
+    fn settings_payload_reads_launch_at_startup() {
+        assert_eq!(
+            parse(r#"{"launchAtStartup":true}"#).launch_at_startup,
+            Some(true)
+        );
+        assert_eq!(
+            parse(r#"{"launchAtStartup":false}"#).launch_at_startup,
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn settings_payload_treats_an_omitted_or_null_launch_at_startup_as_absent() {
+        // The debounced settings edits never carry this key, so they must not
+        // touch the login registration.
+        assert_eq!(parse(r#"{"idleThresholdSecs":45}"#).launch_at_startup, None);
+        assert_eq!(parse(r#"{"launchAtStartup":null}"#).launch_at_startup, None);
+    }
+
+    #[test]
+    fn settings_payload_ignores_a_snake_case_launch_at_startup() {
+        assert_eq!(
+            parse(r#"{"launch_at_startup":true}"#).launch_at_startup,
+            None
+        );
+    }
+
+    #[test]
+    fn settings_payload_rejects_a_non_boolean_launch_at_startup() {
+        let result = serde_json::from_str::<SettingsPayload>(r#"{"launchAtStartup":"yes"}"#);
+
+        assert!(result.is_err());
+    }
+
+    #[test]
     fn a_camel_case_payload_drives_the_documented_state_transition() {
         let mut status = AppStatus::default();
-        let payload = parse(r#"{"idleThresholdSecs":45,"simulationIntervalSecs":0}"#);
+        let payload =
+            parse(r#"{"idleThresholdSecs":45,"simulationIntervalSecs":0,"launchAtStartup":false}"#);
 
         status.apply_settings(
             payload.idle_threshold_secs,
@@ -182,5 +244,8 @@ mod tests {
         assert_eq!(status.idle_threshold_secs, 45);
         // The below-minimum interval is rejected, leaving the previous value.
         assert_eq!(status.simulation_interval_secs, 15);
+        // Launch at startup is applied by the adapter, never by `apply_settings`.
+        assert_eq!(payload.launch_at_startup, Some(false));
+        assert_eq!(status.launch_at_startup, None);
     }
 }

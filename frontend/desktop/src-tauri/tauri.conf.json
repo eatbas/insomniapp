@@ -56,7 +56,8 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "startMenuFolder": "insomniAPP"
+        "startMenuFolder": "insomniAPP",
+        "installerHooks": "./windows/hooks.nsh"
       }
     }
   }

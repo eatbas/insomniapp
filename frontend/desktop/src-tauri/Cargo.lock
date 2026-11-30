@@ -1753,6 +1753,7 @@ version = "0.7.7"
 dependencies = [
  "core-foundation 0.10.1",
  "enigo",
+ "plist",
  "serde",
  "serde_json",
  "tauri",
@@ -1764,6 +1765,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows 0.62.2",
+ "windows-registry",
+ "windows-result 0.4.1",
 ]
 
 [[package]]
