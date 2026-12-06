@@ -177,8 +177,8 @@ Known limitations:
 | **React** | 19.3.1 | UI framework |
 | **TypeScript** | 7.0.2 | Type-safe JavaScript |
 | **Tailwind CSS** | 4.3.5 | Utility-first styling |
-| **Vite** | 8.4.0 | Build tool and dev server |
-| **Lucide React** | 1.84.0 | Marketing site icons |
+| **Vite** | 8.4.1 | Build tool and dev server |
+| **Lucide React** | 1.88.0 | Marketing site icons |
 | **@tauri-apps/api** | 2.13.0 | Frontend-to-backend communication |
 
 ### Backend
@@ -277,7 +277,7 @@ insomniapp/
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 26.13.1 and npm 11.21.3, explicitly selected below; the
+- [Node.js](https://nodejs.org/) 26.14.0 and npm 12.2.3, explicitly selected below; the
   repository pins Node in `.node-version` and npm in both frontend manifests
 - [Rust](https://www.rust-lang.org/tools/install) 1.100.1, selected by
   `rust-toolchain.toml` with rustfmt, Clippy and llvm-tools-preview; the
@@ -292,8 +292,8 @@ git clone https://github.com/eatbas/insomniapp.git
 cd insomniapp
 
 # Select npm explicitly; packageManager alone does not switch the executable
-npm install --global npm@11.21.3
-npm --version # 11.21.3
+npm install --global npm@12.2.3
+npm --version # 12.2.3
 
 # Install frontend dependencies
 npm --prefix frontend/web ci
@@ -323,9 +323,9 @@ npm --prefix frontend/web run build
 The built application will be in
 `frontend/desktop/src-tauri/target/release/bundle/`. Run these examples from the
 repository root. CI, releases and the Docker builder use the same pinned Node
-version and explicitly install npm 11.21.3 before dependencies. For a local
+version and explicitly install npm 12.2.3 before dependencies. For a local
 bootstrap without changing the global npm installation, prefix npm commands with
-`npm exec --yes --package=npm@11.21.3 -- npm` and verify the nested `npm --version`
+`npm exec --yes --package=npm@12.2.3 -- npm` and verify the nested `npm --version`
 in the same way. The web image also pins its Nginx runtime by version and digest.
 
 ---
@@ -356,7 +356,7 @@ npm --prefix frontend/desktop run test:coverage
 ### Rust backend (cargo-llvm-cov)
 
 ```bash
-cargo install cargo-llvm-cov --version 0.9.2 --locked # one-off
+cargo install cargo-llvm-cov --version 0.9.3 --locked # one-off
 # rust-toolchain.toml selects llvm-tools-preview for the pinned toolchain
 
 cd frontend/desktop/src-tauri
