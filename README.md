@@ -177,20 +177,21 @@ Known limitations:
 | **React** | 19.3.1 | UI framework |
 | **TypeScript** | 7.0.2 | Type-safe JavaScript |
 | **Tailwind CSS** | 4.3.5 | Utility-first styling |
-| **Vite** | 8.4.1 | Build tool and dev server |
-| **Lucide React** | 1.88.0 | Marketing site icons |
-| **@tauri-apps/api** | 2.13.0 | Frontend-to-backend communication |
+| **Vite** | 8.4.2 | Build tool and dev server |
+| **Lucide React** | 1.91.0 | Marketing site icons |
+| **@tauri-apps/api** | 2.13.0 | Frontend-to-backend communication (Tauri JavaScript API) |
+| **@tauri-apps/cli** | 2.13.1 | Tauri CLI for `tauri dev` and `tauri build` |
 
 ### Backend
 | Technology | Version | Purpose |
 |---|---|---|
-| **Tauri** | 2.13.0 | Desktop application framework |
+| **Tauri** | 2.13.1 | Desktop application framework (Rust crate; `tauri-build` 2.8.1) |
 | **Rust** | 1.100.1 (edition 2021) | Systems language for performance |
 | **enigo** | 0.6.1 | Cross-platform input simulation |
-| **tokio** | 1.54.1 | Async runtime for the engine loop |
-| **serde** | 1.0.229 | Serialisation between frontend and backend |
-| **windows** | 0.62.2 | Windows API bindings |
-| **windows-registry** | 0.6.1 | Per-user launch-at-startup entry (Windows) |
+| **tokio** | 1.54.2 | Async runtime for the engine loop |
+| **serde** | 1.0.230 | Serialisation between frontend and backend |
+| **windows** | 0.101.0 | Windows API bindings |
+| **windows-registry** | 0.101.0 | Per-user launch-at-startup entry (Windows) |
 | **core-foundation** | 0.10.1 | macOS native APIs |
 | **plist** | 1.10.5 | Launch Agent property list (macOS) |
 | **tempfile** | 3.27.0 | Atomic replacement of settings and state files |
@@ -277,7 +278,7 @@ insomniapp/
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 26.14.0 and npm 12.2.3, explicitly selected below; the
+- [Node.js](https://nodejs.org/) 26.15.0 and npm 12.2.3, explicitly selected below; the
   repository pins Node in `.node-version` and npm in both frontend manifests
 - [Rust](https://www.rust-lang.org/tools/install) 1.100.1, selected by
   `rust-toolchain.toml` with rustfmt, Clippy and llvm-tools-preview; the
@@ -338,7 +339,7 @@ The same gates run on every pull request in `.github/workflows/ci.yml`.
 ### Frontend (Vitest + React Testing Library)
 
 Both React packages lock Vitest and its V8 coverage provider to 5.1.2 and use
-jsdom 31.0.1, with thresholds of 100% for lines, statements, functions, and
+jsdom 31.3.0, with thresholds of 100% for lines, statements, functions, and
 branches. Focused `test:run` commands run selected tests without enforcing the
 comprehensive coverage gate.
 
@@ -356,7 +357,7 @@ npm --prefix frontend/desktop run test:coverage
 ### Rust backend (cargo-llvm-cov)
 
 ```bash
-cargo install cargo-llvm-cov --version 0.9.3 --locked # one-off
+cargo install cargo-llvm-cov --version 0.9.4 --locked # one-off
 # rust-toolchain.toml selects llvm-tools-preview for the pinned toolchain
 
 cd frontend/desktop/src-tauri

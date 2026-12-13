@@ -8,7 +8,7 @@
 //! see the coverage policy in `README.md`.
 
 use windows_registry::{Type, CURRENT_USER};
-use windows_result::{Error, HRESULT};
+use windows_result::{Error, WIN32_ERROR};
 
 use super::policy::AUTOSTART_ENTRY_NAME;
 use super::registration::LoginEntry;
@@ -18,7 +18,7 @@ use super::run_key::{
 
 /// `ERROR_FILE_NOT_FOUND`, which the registry returns for an absent key or
 /// value.
-const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_FILE_NOT_FOUND: WIN32_ERROR = WIN32_ERROR(2);
 
 /// The per-user `Run` value launching the running executable.
 pub struct RunKeyEntry {
@@ -110,10 +110,45 @@ fn remove_entry_value(path: &str) -> Result<(), String> {
 
 /// Whether `error` reports an absent key or value.
 fn is_not_found(error: &Error) -> bool {
-    error.code() == HRESULT::from_win32(ERROR_FILE_NOT_FOUND)
+    error.code() == ERROR_FILE_NOT_FOUND.to_hresult()
 }
 
 /// Renders a registry error with its code, for the stderr log.
 fn describe(error: Error) -> String {
     format!("registry error {}: {}", error.code(), error.message())
+}
+
+#[cfg(test)]
+mod tests {
+    // Only the predicate comes from the parent: the codes below are spelt out
+    // independently, so a wrong production constant fails these tests.
+    use super::is_not_found;
+    use windows_result::{Error, WIN32_ERROR};
+
+    /// `ERROR_FILE_NOT_FOUND`, which the registry returns for an absent key or
+    /// value.
+    const MISSING_ENTRY: WIN32_ERROR = WIN32_ERROR(2);
+
+    /// `ERROR_ACCESS_DENIED`, which the registry returns when the caller may
+    /// not open or change a key.
+    const ERROR_ACCESS_DENIED: WIN32_ERROR = WIN32_ERROR(5);
+
+    /// Builds a registry-style error for `code` without touching the registry.
+    ///
+    /// `Error::from_hresult` carries no diagnostic information, exactly like
+    /// the errors `windows-registry` returns, and unlike `Error::new` with a
+    /// message it leaves the thread's COM error information untouched.
+    fn synthetic_error(code: WIN32_ERROR) -> Error {
+        Error::from_hresult(code.to_hresult())
+    }
+
+    #[test]
+    fn a_missing_key_or_value_is_not_found() {
+        assert!(is_not_found(&synthetic_error(MISSING_ENTRY)));
+    }
+
+    #[test]
+    fn a_denied_access_is_not_mistaken_for_a_missing_entry() {
+        assert!(!is_not_found(&synthetic_error(ERROR_ACCESS_DENIED)));
+    }
 }
