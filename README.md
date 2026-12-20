@@ -175,10 +175,10 @@ Known limitations:
 | Technology | Version | Purpose |
 |---|---|---|
 | **React** | 19.3.1 | UI framework |
-| **TypeScript** | 7.0.2 | Type-safe JavaScript |
+| **TypeScript** | 7.1.2 | Type-safe JavaScript |
 | **Tailwind CSS** | 4.3.5 | Utility-first styling |
-| **Vite** | 8.4.2 | Build tool and dev server |
-| **Lucide React** | 1.91.0 | Marketing site icons |
+| **Vite** | 8.4.4 | Build tool and dev server |
+| **Lucide React** | 1.94.0 | Marketing site icons |
 | **@tauri-apps/api** | 2.13.0 | Frontend-to-backend communication (Tauri JavaScript API) |
 | **@tauri-apps/cli** | 2.13.1 | Tauri CLI for `tauri dev` and `tauri build` |
 
@@ -278,7 +278,7 @@ insomniapp/
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 26.15.0 and npm 12.2.3, explicitly selected below; the
+- [Node.js](https://nodejs.org/) 26.15.1 and npm 12.2.3, explicitly selected below; the
   repository pins Node in `.node-version` and npm in both frontend manifests
 - [Rust](https://www.rust-lang.org/tools/install) 1.100.1, selected by
   `rust-toolchain.toml` with rustfmt, Clippy and llvm-tools-preview; the
